@@ -1,0 +1,2571 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ATS Pro API",
+    "version": "1.0.0",
+    "description": "API para criação de currículos compatíveis com ATS, análise por IA, personalização para vagas e exportação em DOCX/PDF.\n\n## Autenticação\nCom exceção de `ping`, OAuth e logs, as operações exigem o cookie de sessão `kimi_sid`. Entre pela rota `/login` no mesmo domínio antes de usar o Swagger UI. O cookie é HTTP-only e é enviado automaticamente pelo navegador.\n\n## Convenções tRPC\nQueries usam GET e mutations usam POST em `/api/trpc/{procedimento}`. Inputs são envelopados em `{ \"json\": ... }`; em queries, esse JSON é enviado no parâmetro de URL `input`. Respostas de sucesso seguem `{ \"result\": { \"data\": { \"json\": ... } } }`. O SuperJSON pode acrescentar `meta` para preservar tipos como `Date`.\n\nO frontend pode agrupar chamadas com `batch=1`, mas este documento descreve chamadas individuais para simplificar a integração."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Mesma origem da aplicação"
+    }
+  ],
+  "security": [
+    {
+      "cookieAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Sistema",
+      "description": "Disponibilidade e telemetria."
+    },
+    {
+      "name": "Autenticação",
+      "description": "OAuth e sessão do usuário."
+    },
+    {
+      "name": "Currículos",
+      "description": "CRUD e análises de currículos."
+    },
+    {
+      "name": "Configurações de IA",
+      "description": "Configuração BYOK do usuário."
+    },
+    {
+      "name": "Exportação",
+      "description": "Geração de arquivos DOCX e PDF."
+    }
+  ],
+  "paths": {
+    "/api/trpc/ping": {
+      "get": {
+        "operationId": "ping",
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Verifica a disponibilidade da API",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "API disponível.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/PingResult"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/oauth/callback": {
+      "get": {
+        "operationId": "oauthCallback",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Recebe o retorno do OAuth da Kimi",
+        "description": "Endpoint de callback usado pelo fluxo de login. Não deve ser chamado diretamente por integrações.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Código de autorização."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "URI de redirecionamento codificada em Base64."
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Erro opcional retornado pelo provedor."
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Login concluído ou acesso negado; redireciona para a aplicação."
+          },
+          "400": {
+            "description": "Callback inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha ao concluir o OAuth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/auth.me": {
+      "get": {
+        "operationId": "getAuthenticatedUser",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Retorna o usuário autenticado",
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/User"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/auth.logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Encerra a sessão atual",
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/LogoutResult"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.list": {
+      "get": {
+        "operationId": "listResumes",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Lista os currículos do usuário",
+        "description": "Os resultados são isolados por usuário e ordenados pela atualização mais recente.",
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/Resume"
+                              }
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.get": {
+      "get": {
+        "operationId": "getResume",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Obtém um currículo por ID",
+        "parameters": [
+          {
+            "name": "input",
+            "in": "query",
+            "required": true,
+            "description": "Envelope tRPC/SuperJSON serializado em JSON e codificado para URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "json"
+                  ],
+                  "properties": {
+                    "json": {
+                      "$ref": "#/components/schemas/ResumeIdInput"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Resume"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Currículo não encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.create": {
+      "post": {
+        "operationId": "createResume",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Cria um currículo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/ResumeInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/CreateResumeResult"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.update": {
+      "post": {
+        "operationId": "updateResume",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Atualiza um currículo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/ResumeUpdateInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Ok"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Currículo não encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.remove": {
+      "post": {
+        "operationId": "removeResume",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Remove um currículo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/ResumeIdInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Ok"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.quickScore": {
+      "get": {
+        "operationId": "quickScoreResume",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Calcula uma prévia local da pontuação ATS",
+        "description": "Usa somente a heurística local, sem chamada ao provedor de IA.",
+        "parameters": [
+          {
+            "name": "input",
+            "in": "query",
+            "required": true,
+            "description": "Envelope tRPC/SuperJSON serializado em JSON e codificado para URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "json"
+                  ],
+                  "properties": {
+                    "json": {
+                      "$ref": "#/components/schemas/QuickScoreInput"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/QuickScoreResult"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.checkAts": {
+      "post": {
+        "operationId": "checkResumeAts",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Executa a análise ATS completa com IA",
+        "description": "Limite de 10 requisições por usuário a cada 60 segundos. Pode usar a chave do usuário ou o gateway da plataforma.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/AtsCheckInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/AtsAnalysis"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/resume.tailorForJob": {
+      "post": {
+        "operationId": "tailorResumeForJob",
+        "tags": [
+          "Currículos"
+        ],
+        "summary": "Personaliza o currículo para uma vaga",
+        "description": "Limite de 6 requisições por usuário a cada 60 segundos. A otimização usa apenas informações presentes no currículo original.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/TailorInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/TailorResult"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/settings.ai": {
+      "get": {
+        "operationId": "getAiSettings",
+        "tags": [
+          "Configurações de IA"
+        ],
+        "summary": "Consulta a configuração de IA",
+        "description": "Nunca retorna a chave em texto claro; quando configurada, retorna apenas sua versão mascarada.",
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/AiSettings"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/settings.saveAi": {
+      "post": {
+        "operationId": "saveAiSettings",
+        "tags": [
+          "Configurações de IA"
+        ],
+        "summary": "Salva a configuração BYOK",
+        "description": "Limite de 20 requisições por usuário a cada 60 segundos.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/AiSettingsInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Ok"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/settings.testAi": {
+      "post": {
+        "operationId": "testAiSettings",
+        "tags": [
+          "Configurações de IA"
+        ],
+        "summary": "Testa provedor, chave e modelo",
+        "description": "Faz uma chamada mínima ao provedor antes de salvar. Limite de 10 requisições por usuário a cada 60 segundos.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "json"
+                ],
+                "properties": {
+                  "json": {
+                    "$ref": "#/components/schemas/AiSettingsInput"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Ok"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/trpc/settings.removeAi": {
+      "post": {
+        "operationId": "removeAiSettings",
+        "tags": [
+          "Configurações de IA"
+        ],
+        "summary": "Remove a configuração BYOK",
+        "responses": {
+          "200": {
+            "description": "Procedimento executado com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "json"
+                          ],
+                          "properties": {
+                            "json": {
+                              "$ref": "#/components/schemas/Ok"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "description": "Metadados opcionais do SuperJSON, por exemplo para valores Date.",
+                              "additionalProperties": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida ou regra de negócio violada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente, expirada ou inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro retornado pelo tRPC.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrpcError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/docx": {
+      "post": {
+        "operationId": "exportResumeDocx",
+        "tags": [
+          "Exportação"
+        ],
+        "summary": "Exporta o currículo em Word",
+        "description": "Retorna um arquivo DOCX. Limite de 30 exportações por usuário a cada 60 segundos, somando DOCX e PDF.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Arquivo DOCX gerado.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON ou dados do currículo inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload maior que 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de exportações excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/pdf": {
+      "post": {
+        "operationId": "exportResumePdf",
+        "tags": [
+          "Exportação"
+        ],
+        "summary": "Exporta o currículo em PDF",
+        "description": "Retorna um arquivo PDF. Limite de 30 exportações por usuário a cada 60 segundos, somando DOCX e PDF.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Arquivo PDF gerado.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON ou dados do currículo inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload maior que 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de exportações excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/log": {
+      "post": {
+        "operationId": "sendClientLogs",
+        "tags": [
+          "Sistema"
+        ],
+        "summary": "Recebe logs do navegador",
+        "description": "Endpoint interno de observabilidade. Aceita até 50 itens e 64 KiB por requisição; valores são sanitizados e truncados pelo servidor.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ClientLog"
+                  },
+                  {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "$ref": "#/components/schemas/ClientLog"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Logs aceitos, sem corpo de resposta."
+          },
+          "400": {
+            "description": "JSON inválido."
+          },
+          "413": {
+            "description": "Payload maior que 64 KiB."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kimi_sid",
+        "description": "Sessão assinada criada pelo fluxo de login da aplicação."
+      }
+    },
+    "schemas": {
+      "RestError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "TrpcError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "integer",
+                    "format": "int32"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "example": "UNAUTHORIZED"
+                      },
+                      "httpStatus": {
+                        "type": "integer",
+                        "format": "int32",
+                        "example": 401
+                      },
+                      "path": {
+                        "type": "string",
+                        "example": "resume.list"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Ok": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "example": true
+          }
+        }
+      },
+      "PingResult": {
+        "type": "object",
+        "required": [
+          "ok",
+          "ts"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "ts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Timestamp Unix em milissegundos."
+          }
+        }
+      },
+      "LogoutResult": {
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "CreateResumeResult": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ResumeIdInput": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "Experience": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "default": ""
+          },
+          "company": {
+            "type": "string",
+            "default": ""
+          },
+          "startDate": {
+            "type": "string",
+            "default": ""
+          },
+          "endDate": {
+            "type": "string",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "Education": {
+        "type": "object",
+        "properties": {
+          "degree": {
+            "type": "string",
+            "default": ""
+          },
+          "institution": {
+            "type": "string",
+            "default": ""
+          },
+          "period": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "LanguageItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "level": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "Certification": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "issuer": {
+            "type": "string",
+            "default": ""
+          },
+          "year": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "ResumeData": {
+        "type": "object",
+        "description": "Campos omitidos recebem os valores padrão definidos pelo schema Zod da aplicação.",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "default": ""
+          },
+          "location": {
+            "type": "string",
+            "default": ""
+          },
+          "linkedin": {
+            "type": "string",
+            "default": ""
+          },
+          "portfolio": {
+            "type": "string",
+            "default": ""
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "experiences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Experience"
+            },
+            "default": []
+          },
+          "education": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Education"
+            },
+            "default": []
+          },
+          "technicalSkills": {
+            "type": "string",
+            "default": ""
+          },
+          "softSkills": {
+            "type": "string",
+            "default": ""
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LanguageItem"
+            },
+            "default": []
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Certification"
+            },
+            "default": []
+          }
+        }
+      },
+      "Resume": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "title",
+          "language",
+          "data",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "pt-BR",
+              "en-US"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "targetJobTitle": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true
+          },
+          "targetJobDescription": {
+            "type": "string",
+            "maxLength": 10000,
+            "nullable": true
+          },
+          "atsScore": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResumeInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "language",
+          "data"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "pt-BR",
+              "en-US"
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "targetJobTitle": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "targetJobDescription": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        }
+      },
+      "ResumeUpdateInput": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResumeInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "atsScore": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "QuickScoreInput": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "jobDescription": {
+            "type": "string"
+          }
+        }
+      },
+      "AtsCheckInput": {
+        "type": "object",
+        "required": [
+          "data",
+          "language"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "pt-BR",
+              "en-US"
+            ]
+          },
+          "jobDescription": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        }
+      },
+      "TailorInput": {
+        "type": "object",
+        "required": [
+          "data",
+          "language",
+          "jobTitle",
+          "jobDescription"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "pt-BR",
+              "en-US"
+            ]
+          },
+          "jobTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "jobDescription": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 10000
+          }
+        }
+      },
+      "ExportInput": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "pt-BR",
+              "en-US"
+            ],
+            "default": "pt-BR"
+          }
+        }
+      },
+      "AtsIssue": {
+        "type": "object",
+        "required": [
+          "severity",
+          "section",
+          "message",
+          "suggestion"
+        ],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critico",
+              "atencao",
+              "dica"
+            ]
+          },
+          "section": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "suggestion": {
+            "type": "string"
+          }
+        }
+      },
+      "QuickScoreResult": {
+        "type": "object",
+        "required": [
+          "score",
+          "issues",
+          "strengths"
+        ],
+        "properties": {
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AtsIssue"
+            }
+          },
+          "strengths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AtsAnalysis": {
+        "type": "object",
+        "required": [
+          "score",
+          "summary",
+          "issues",
+          "strengths",
+          "missingKeywords",
+          "model",
+          "aiPowered"
+        ],
+        "properties": {
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "summary": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AtsIssue"
+            }
+          },
+          "strengths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "aiPowered": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TailorInsight": {
+        "type": "object",
+        "required": [
+          "type",
+          "message"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "melhoria",
+              "correcao",
+              "atencao"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TailorResult": {
+        "type": "object",
+        "required": [
+          "resume",
+          "matchScore",
+          "insights",
+          "appliedKeywords",
+          "missingKeywords"
+        ],
+        "properties": {
+          "resume": {
+            "$ref": "#/components/schemas/ResumeData"
+          },
+          "matchScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "insights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TailorInsight"
+            }
+          },
+          "appliedKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingKeywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "unionId",
+          "role",
+          "createdAt",
+          "updatedAt",
+          "lastSignInAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "avatar": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSignInAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiProviderId": {
+        "type": "string",
+        "enum": [
+          "openai",
+          "anthropic",
+          "kimi"
+        ]
+      },
+      "AiProviderInfo": {
+        "type": "object",
+        "required": [
+          "label",
+          "modelPlaceholder",
+          "docsUrl"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "modelPlaceholder": {
+            "type": "string"
+          },
+          "docsUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "AiProviders": {
+        "type": "object",
+        "required": [
+          "openai",
+          "anthropic",
+          "kimi"
+        ],
+        "properties": {
+          "openai": {
+            "$ref": "#/components/schemas/AiProviderInfo"
+          },
+          "anthropic": {
+            "$ref": "#/components/schemas/AiProviderInfo"
+          },
+          "kimi": {
+            "$ref": "#/components/schemas/AiProviderInfo"
+          }
+        }
+      },
+      "AiSettings": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "configured",
+              "providers"
+            ],
+            "properties": {
+              "configured": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              },
+              "providers": {
+                "$ref": "#/components/schemas/AiProviders"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "configured",
+              "provider",
+              "model",
+              "maskedKey",
+              "providers"
+            ],
+            "properties": {
+              "configured": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "provider": {
+                "$ref": "#/components/schemas/AiProviderId"
+              },
+              "model": {
+                "type": "string"
+              },
+              "maskedKey": {
+                "type": "string",
+                "readOnly": true,
+                "example": "••••1234"
+              },
+              "providers": {
+                "$ref": "#/components/schemas/AiProviders"
+              }
+            }
+          }
+        ]
+      },
+      "AiSettingsInput": {
+        "type": "object",
+        "required": [
+          "provider",
+          "apiKey",
+          "model"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/AiProviderId"
+          },
+          "apiKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 256,
+            "pattern": "^\\S+$",
+            "writeOnly": true,
+            "description": "Chave secreta do provedor. Nunca é retornada pela API."
+          },
+          "model": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "pattern": "^[\\w./:-]+$",
+            "example": "kimi-k2-0905-preview"
+          }
+        }
+      },
+      "ClientLog": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "maxLength": 16,
+            "default": "info"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "ctx": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  }
+}
