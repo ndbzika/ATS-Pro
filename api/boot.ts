@@ -11,6 +11,8 @@ import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 import { exportRoutes } from "./routes/export";
+import { swaggerUI } from "@hono/swagger-ui";
+import openApiDocument from "../docs/openapi.json";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -90,6 +92,10 @@ app.post(
   handleClientLog,
 );
 app.route("/api/export", exportRoutes);
+
+app.get("/api/openapi.json", (c) => c.json(openApiDocument));
+app.get("/api/docs", swaggerUI({ url: "/api/openapi.json" }));
+
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
